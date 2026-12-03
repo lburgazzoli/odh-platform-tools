@@ -6,11 +6,12 @@ from a remote module source: a registry image's Git provenance or a Git
 repository at an exact commit. `module lint` validates a rendered module
 package offline. `module deploy` installs the controller package in one
 pass, persists the resolved deployment settings on the live definition,
-and can wait for its Deployment rollout. `module validate` checks a
-running module against the platform contract by its definition name,
-read-only, using the recorded settings alone. `module undeploy` tears
-one installation down by name. `module mock` runs
-a status-only controller for testing the module contract.
+and can wait for its Deployment rollout. `module test` runs the shared module
+compatibility suite with an optional test-owned instance. `module validate`
+checks a running module against the platform contract by its definition name,
+read-only, using the recorded settings alone. `module undeploy` tears one
+installation down by name. `module mock` runs a status-only controller for
+testing the module contract.
 
 ## Examples
 
@@ -107,6 +108,31 @@ go run github.com/lburgazzoli/odh-platform-tools/cmd module validate data \
   --timeout 3m \
   --output json
 ```
+
+### Run the module TCK
+
+After deploying a controller package, pass a clean single-object module CR
+fixture to `module test`. The TCK refuses a pre-existing singleton, creates the
+fixture with a unique run identity, checks deployment fidelity and the module
+status contract, and deletes only the UID it created.
+
+```sh
+go run github.com/lburgazzoli/odh-platform-tools/cmd module test \
+  --config "$out/module.yaml" \
+  --instance instance.yaml \
+  --namespace "$namespace" \
+  --expected-platform-version 3.5.0 \
+  --expected-platform-type OpenDataHub \
+  --related-images-file "$out/related-images.yaml" \
+  --timeout 5m \
+  --diagnostics-dir "$out/diagnostics" \
+  --junit-output "$out/module-tck.xml"
+```
+
+Do not apply the fixture before this command. The definition's instance GVK and
+name, the fixture identity, the rendered controller namespace, and the test
+namespace must agree. Use `module validate <definition-name>` instead for an
+already-running instance.
 
 ### Preview and uninstall Feast
 

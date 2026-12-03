@@ -144,7 +144,7 @@ func execute(
 ) (string, error) {
 	t.Helper()
 
-	root := NewRootCommand(lintRun, deployRun, nil, generateRun, validateRun, nil)
+	root := NewRootCommand(lintRun, deployRun, nil, generateRun, validateRun, nil, nil)
 
 	var stdout, stderr bytes.Buffer
 	root.SetOut(&stdout)
@@ -289,7 +289,7 @@ func TestRootMockForwardsConnectionAndClassifiesActionFailures(t *testing.T) {
 				g.Expect(getter.ToRawKubeConfigLoader().RawConfig()).Error().NotTo(HaveOccurred())
 				return scenario.err
 			}
-			root := NewRootCommand(nil, nil, closeContext, nil, nil, nil)
+			root := NewRootCommand(nil, nil, closeContext, nil, nil, nil, nil)
 			var stderr bytes.Buffer
 			root.SetErr(&stderr)
 			root.SetArgs([]string{
@@ -317,7 +317,7 @@ func TestRootMockRejectsInvalidFlagsBeforeResolvingKubeconfig(t *testing.T) {
 		{"--kind", "SampleModule", "--platform-configmap", "platform-config"},
 		{"--api-version", "v1", "--kind", "SampleModule", "--platform-configmap", "platform-config"},
 	} {
-		root := NewRootCommand(nil, nil, nil, nil, nil, nil)
+		root := NewRootCommand(nil, nil, nil, nil, nil, nil, nil)
 		root.SetErr(new(bytes.Buffer))
 		root.SetArgs(append([]string{"--kubeconfig", missingKubeconfig, "module", "mock"}, args...))
 
@@ -376,10 +376,10 @@ func TestRootCommandRegistersStandardFlagsOnce(t *testing.T) {
 	lintRecorder := &recordingRun{}
 	runRecorder := &recordingModuleDeploy{}
 
-	root := NewRootCommand(lintRecorder.run, runRecorder.deploy, nil, nil, nil, nil)
+	root := NewRootCommand(lintRecorder.run, runRecorder.deploy, nil, nil, nil, nil, nil)
 
 	// Standard connection/auth flags are persistent. Namespace is not
-	// one of them: only deploy and mock register the placement input.
+	// one of them: only deploy, mock, and test register the placement input.
 	for _, name := range []string{
 		"kubeconfig", "context", "cluster", "server", "user",
 		"token", "insecure-skip-tls-verify", "client-certificate",
@@ -400,6 +400,10 @@ func TestRootCommandRegistersStandardFlagsOnce(t *testing.T) {
 	mockCommand, _, err := root.Find([]string{"module", "mock"})
 	g.Expect(err).NotTo(HaveOccurred())
 	g.Expect(mockCommand.Flags().Lookup("namespace")).NotTo(BeNil())
+
+	testCommand, _, err := root.Find([]string{"module", "test"})
+	g.Expect(err).NotTo(HaveOccurred())
+	g.Expect(testCommand.Flags().Lookup("namespace")).NotTo(BeNil())
 
 	validateCommand, _, err := root.Find([]string{"module", "validate"})
 	g.Expect(err).NotTo(HaveOccurred())
@@ -571,7 +575,7 @@ func TestDebugFlagPropagatesToSubcommands(t *testing.T) {
 		t.Run(scenario.name, func(t *testing.T) {
 			g := NewWithT(t)
 
-			root := NewRootCommand(lintRecorder.run, runRecorder.deploy, nil, nil, nil, nil)
+			root := NewRootCommand(lintRecorder.run, runRecorder.deploy, nil, nil, nil, nil, nil)
 			root.SetOut(new(bytes.Buffer))
 			root.SetErr(new(bytes.Buffer))
 			root.SetArgs(scenario.args)

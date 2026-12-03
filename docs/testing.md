@@ -77,8 +77,8 @@ ODH_PLATFORM_TOOLS_E2E_EXTERNAL_CONTEXT    required with the external engine
   RBAC. The shared definition CRD stays installed.
 - `make test-e2e-compile` checks the suite compiles without cluster setup.
 
-The live suite deploys both example packages, applies their module
-instances separately, and checks persisted status, ConfigMap updates,
+The live suite deploys both example packages, exercises test-owned module
+instances, and checks persisted status, ConfigMap updates, deployment fidelity,
 and recovery under the packaged ServiceAccounts. It also exercises a
 real status-write denial and checks the controller's Kubernetes event,
 and runs the real validate CLI against both running modules — waiting

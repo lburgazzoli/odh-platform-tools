@@ -29,10 +29,10 @@ Each command is one separate step:
    contacting a cluster.
 3. `module deploy` installs the controller package on a cluster. It never
    creates the module instance.
-4. The module instance — the module custom resource — is applied separately
-   with `kubectl apply` after deploy.
-5. `module validate` checks the running module against the platform
-   contract, read-only, waiting automatically under one timeout.
+4. `module test --instance <manifest>` creates an exclusively owned instance,
+   verifies deployment fidelity and the strict platform contract, runs any
+   explicitly requested probes, and removes only that instance.
+5. `module validate` remains the read-only check for an already-running module.
 
 `module mock` is off this path: it runs a status-only test controller for a
 compatible module resource. It is a stand-in for developing and
@@ -153,7 +153,9 @@ odh module --help
 odh module generate --help
 odh module lint --help
 odh module deploy --help
+odh module test --help
 odh module validate --help
+odh module undeploy --help
 ```
 
 ### Exit codes and the go run wrapper
@@ -311,10 +313,12 @@ odh module validate <definition-name> \
 ```
 
 `deploy` publishes the definition owner and applies the controller package;
-`--wait` waits for the controller Deployment rollout. The module instance
-is applied separately — deploy never creates it. `validate` is read-only
-and waits automatically under its overall `--timeout`. See
-[deploy](module/deploy.md) and [validate](module/validate.md).
+`--wait` waits for the controller Deployment rollout. Deploy never creates the
+module instance. `test --instance` creates an exclusively owned fixture, runs
+deployment-fidelity and strict contract checks plus opt-in probes, and removes
+only that fixture. `validate` is read-only and waits automatically under its
+overall `--timeout`. See [deploy](module/deploy.md) and
+[validate](module/validate.md).
 
 ## Cluster targeting and approval
 
@@ -368,9 +372,9 @@ secrets, and no image publication. Checkout uses
 
 Manual runs drive the full sequence with fresh inputs: generate and lint,
 then a disposable Kind cluster — install prerequisite APIs and the target
-namespace, deploy with `--wait`, apply the instance manifest separately,
-validate read-only, and delete the run-owned cluster. The runner is
-ephemeral — a failed run discards the whole machine, cluster included.
+namespace, deploy with `--wait`, run `module test --instance` with an owned
+fixture, and delete the run-owned cluster. The runner is ephemeral — a failed
+run discards the whole machine, cluster included.
 
 Before a credential-bearing manual run, require reviewed and trusted
 source, images, and prerequisite manifests. Kind is not a security sandbox,

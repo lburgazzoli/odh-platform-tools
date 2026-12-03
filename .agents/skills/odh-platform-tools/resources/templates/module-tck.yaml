@@ -5,8 +5,8 @@
 #
 # Manual dispatch drives the full sequence: generate a fresh
 # definition, lint it offline, deploy the controller package on a
-# disposable Kind cluster, apply the module instance separately,
-# validate read-only, and delete the cluster.
+# disposable Kind cluster, run the TCK with a test-owned module
+# instance, and delete the cluster.
 #
 # Trust note: the live steps execute your module's controller code on
 # the Kind cluster. Kind is a development tool, not a security
@@ -49,7 +49,7 @@ env:
 
   # REQUIRED for manual runs: target platform semantic version,
   # target namespace (created by this workflow), and the module
-  # instance manifest, applied separately after deploy.
+  # instance fixture owned temporarily by the TCK.
   PLATFORM_VERSION: "3.5.0"
   NAMESPACE: "my-module-system"
   INSTANCE_MANIFEST: "config/samples/instance.yaml"
@@ -201,28 +201,42 @@ jobs:
           fi
           # Not atomic, no rollback: a failed deploy can leave
           # partial writes behind. --wait covers the Deployment
-          # rollout only; module readiness is proven by validate.
+          # rollout only; module readiness is proven by the TCK.
           odh module deploy "${args[@]}"
 
-      - name: Apply the module instance
-        run: |
-          # The instance is applied separately from the controller
-          # package, by design: deploy never creates the module CR.
-          kubectl apply --filename "source/$INSTANCE_MANIFEST"
-
-      - name: Validate the running module
+      - name: Run the generic module TCK
         run: |
           set -euo pipefail
           odh() {
             go run "github.com/lburgazzoli/odh-platform-tools/cmd@$ODH_TOOLS_REF" "$@"
           }
-          # Read-only, with a larger bounded budget for a cold CI
-          # cluster (the default is 30s) — never an infinite retry.
-          definition_name=$(kubectl get -f .generated/module.yaml -o jsonpath='{.metadata.name}')
-          odh module validate "$definition_name" \
+          args=(
+            --config .generated/module.yaml
+            --instance "source/$INSTANCE_MANIFEST"
+            --namespace "$NAMESPACE"
+            --expected-platform-version "$PLATFORM_VERSION"
+            --expected-platform-type OpenDataHub
             --timeout 5m
+            --junit-output .generated/module-tck.xml
+          )
+          if [ -n "${RELATED_IMAGES_FILE:-}" ]; then
+            args+=(--related-images-file "source/$RELATED_IMAGES_FILE")
+          fi
+          # The TCK refuses an existing instance, creates the fixture with a
+          # unique run identity, requires every strict check to pass together,
+          # and removes only the UID it created. Active probes are opt-in.
+          odh module test "${args[@]}"
+
+      - name: Upload the module TCK report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: module-tck-report
+          path: .generated/module-tck.xml
+          if-no-files-found: warn
 
       - name: Delete the Kind cluster
+        if: always()
         run: |
           set -euo pipefail
           kind_cli() {
