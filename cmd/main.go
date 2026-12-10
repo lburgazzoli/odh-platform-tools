@@ -19,6 +19,7 @@ import (
 	generatecli "github.com/lburgazzoli/odh-platform-tools/cmd/module/generate"
 	"github.com/lburgazzoli/odh-platform-tools/cmd/module/lint"
 	mockcli "github.com/lburgazzoli/odh-platform-tools/cmd/module/mock"
+	testcli "github.com/lburgazzoli/odh-platform-tools/cmd/module/test"
 	undeploycli "github.com/lburgazzoli/odh-platform-tools/cmd/module/undeploy"
 	validatecli "github.com/lburgazzoli/odh-platform-tools/cmd/module/validate"
 )
@@ -43,6 +44,7 @@ func run() int {
 		mockcli.Action,
 		generatecli.Action,
 		validatecli.Action,
+		testcli.Action,
 		undeploycli.Action)
 
 	if err := command.ExecuteContext(ctx); err != nil {
@@ -76,6 +78,7 @@ func NewRootCommand(
 	mockRun mockcli.Run,
 	generateRun generatecli.Run,
 	validateRun validatecli.Run,
+	testRun testcli.Run,
 	undeployRun undeploycli.Run,
 ) *cobra.Command {
 	flags := genericclioptions.NewConfigFlags(true)
@@ -90,8 +93,8 @@ func NewRootCommand(
 	}
 
 	// The standard connection flags are shared by every command.
-	// Namespace is a placement input only deploy and mock accept: it
-	// is registered on those commands alone, so validate and undeploy
+	// Namespace is a placement input only deploy, mock, and test accept:
+	// it is registered on those commands alone, so validate and undeploy
 	// neither expose nor accept --namespace/-n, even before the
 	// subcommand.
 	shared := pflag.NewFlagSet("kubernetes", pflag.ContinueOnError)
@@ -107,7 +110,7 @@ func NewRootCommand(
 		"on failure, print the wrapped error chain with every cause to stderr (diagnostic output; exit codes are unaffected)")
 
 	root.AddCommand(climodule.NewModuleCommand(lintRun, deployRun, mockRun,
-		generateRun, validateRun, undeployRun, flags))
+		generateRun, validateRun, testRun, undeployRun, flags))
 
 	return root
 }

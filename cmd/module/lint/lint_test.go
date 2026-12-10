@@ -5,6 +5,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"k8s.io/apimachinery/pkg/runtime/schema"
@@ -82,6 +84,64 @@ func reportFromJSON(t *testing.T, g *WithT, stdout string) Report {
 	g.Expect(jsonUnmarshal([]byte(stdout), &report)).To(Succeed())
 
 	return report
+}
+
+func TestLintCommandValidatesRelatedImageCoverageBeforeRunning(t *testing.T) {
+	t.Parallel()
+
+	g := NewWithT(t)
+	directory := t.TempDir()
+	nudgeFile := filepath.Join(directory, "release-nudge.yaml")
+	relatedImagesFile := filepath.Join(directory, "related-images.yaml")
+	g.Expect(os.WriteFile(nudgeFile, []byte("RELATED_IMAGE_PRESENT: quay.io/example/present@sha256:abc\n"), 0o600)).To(Succeed())
+	g.Expect(os.WriteFile(relatedImagesFile, []byte("relatedImages:\n- name: RELATED_IMAGE_MISSING\n"), 0o600)).To(Succeed())
+
+	recorder := &recordingRun{}
+	stdout, _, err := executeLint(t.Context(), t, recorder.run,
+		"--config", "definition.yaml",
+		"--nudge-file", nudgeFile,
+		"--related-images-file", relatedImagesFile,
+		"--output", FormatJSON)
+
+	g.Expect(exitCode(err)).To(Equal(ExitUsage))
+	g.Expect(recorder.calls).To(BeZero())
+	g.Expect(stdout).To(ContainSubstring("RELATED_IMAGE_MISSING"))
+}
+
+func TestLintCommandSkipsRelatedImageCheckingWhenOneInputIsMissing(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name    string
+		flags   []string
+		message string
+	}{
+		{
+			name:    "missing related images file",
+			flags:   []string{"--nudge-file", "release-nudge.yaml"},
+			message: "--related-images-file was not provided",
+		},
+		{
+			name:    "missing nudge file",
+			flags:   []string{"--related-images-file", "related-images.yaml"},
+			message: "--nudge-file was not provided",
+		},
+	}
+
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			g := NewWithT(t)
+			recorder := &recordingRun{}
+			flags := append([]string{"--config", "definition.yaml"}, testCase.flags...)
+			_, stderr, err := executeLint(t.Context(), t, recorder.run, flags...)
+
+			g.Expect(err).NotTo(HaveOccurred())
+			g.Expect(recorder.calls).To(Equal(1))
+			g.Expect(stderr).To(ContainSubstring(testCase.message))
+		})
+	}
 }
 
 func TestLintCommandForwardsOptionsAndContext(t *testing.T) {

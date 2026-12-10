@@ -84,6 +84,49 @@ const initSourcesYAML = `relatedImages:
   value: registry.example/init:file
 `
 
+const nudgeYAML = `RELATED_IMAGE_CONTROLLER: quay.io/example/controller@sha256:controller
+RELATED_IMAGE_OPERAND: quay.io/example/operand@sha256:operand
+`
+
+const relatedNamesYAML = `relatedImages:
+- name: RELATED_IMAGE_CONTROLLER
+- name: RELATED_IMAGE_OPERAND
+`
+
+func TestValidateNudgeCoveragePassesWhenAllRelatedImagesArePresent(t *testing.T) {
+	t.Parallel()
+
+	nudge := writeSources(t, "release-nudge.yaml", nudgeYAML)
+	related := writeSources(t, "related-images.yaml", relatedNamesYAML)
+
+	g := NewWithT(t)
+	g.Expect(ValidateNudgeCoverage(nudge, related)).To(Succeed())
+}
+
+func TestValidateNudgeCoverageReportsMissingNames(t *testing.T) {
+	t.Parallel()
+
+	nudge := writeSources(t, "release-nudge.yaml", "RELATED_IMAGE_CONTROLLER: controller\n")
+	related := writeSources(t, "related-images.yaml", relatedNamesYAML)
+
+	g := NewWithT(t)
+	err := ValidateNudgeCoverage(nudge, related)
+	g.Expect(err).To(HaveOccurred())
+	g.Expect(errors.Is(err, moduleerrors.ErrImageSource)).To(BeTrue())
+	g.Expect(err).To(MatchError(ContainSubstring("RELATED_IMAGE_OPERAND")))
+}
+
+func TestValidateNudgeCoverageRejectsDuplicateNames(t *testing.T) {
+	t.Parallel()
+
+	nudge := writeSources(t, "release-nudge.yaml", nudgeYAML)
+	related := writeSources(t, "related-images.yaml", "relatedImages:\n- name: RELATED_IMAGE_CONTROLLER\n- name: RELATED_IMAGE_CONTROLLER\n")
+
+	g := NewWithT(t)
+	err := ValidateNudgeCoverage(nudge, related)
+	g.Expect(err).To(MatchError(ContainSubstring("duplicate image name")))
+}
+
 func TestRelatedImagesConfigMarshalsToTheDocument(t *testing.T) {
 	t.Parallel()
 

@@ -127,8 +127,15 @@ Renders and validates the controller package described by a local module
 definition. The definition can point to local manifests or a pinned Git tree.
 
 ```
-odh-platform-tools module lint --config <definition.yaml> [--timeout 5m] [--output text|json]
+odh-platform-tools module lint --config <definition.yaml> [--nudge-file <release-nudge.yaml>] [--related-images-file <related-images.yaml>] [--timeout 5m] [--output text|json]
 ```
+
+When both image files are supplied, lint verifies that every name in the
+human-maintained `related-images.yaml` has a nonempty entry in the
+automatically maintained nudge map. Extra nudge entries are allowed. If only
+one file is supplied, lint logs that related-image checking was skipped and
+continues with manifest linting. Missing expected names fail lint before
+rendering.
 
 The report includes status (`pass`, `findings`, or `failed`), diagnostics,
 and a classified failure when execution fails. Error-severity findings exit 1.
@@ -521,6 +528,58 @@ The command needs get and delete access for the definition and the module
 instance, list access for CRDs, and get and delete access for the backing
 CRD when removing it. Reports show the direct actions and stage progress,
 including partial progress on failure.
+
+## odh-platform-tools module test
+
+Runs the shared framework module compatibility test kit after `module deploy`.
+The tools command loads and defaults the `PlatformModuleDefinition`, resolves
+its deploy-time image sources, translates it to the neutral shared module
+specification, and delegates fidelity, contract checks, probes, diagnostics,
+and UID-safe cleanup to the shared runner. With `--instance`, it refuses a
+pre-existing module instance, creates the single fixture with a unique run
+identity, and deletes only the UID it created under an independent cleanup
+timeout.
+
+```sh
+odh-platform-tools module test \
+  --config <definition.yaml> \
+  --instance <instance.yaml> \
+  --related-images-file <related-images.yaml> \
+  --expected-platform-version <semver> \
+  --expected-platform-type OpenDataHub \
+  --namespace <applications-namespace> \
+  --timeout 5m
+```
+
+| Flag | Default | Description |
+|------|---------|-------------|
+| `--config` | — | Module definition file (required) |
+| `--instance` | existing-instance mode | Exactly one cluster-scoped fixture matching the definition GVK and name; enables test-owned mode |
+| `--related-images-file` | saved definition and environment | Optional current related-image overrides used for exact deployment-fidelity checks |
+| `--expected-platform-version` | current ConfigMap value | Expected normalized `data.platformVersion`; when omitted, the current platform ConfigMap value supplies the shared runner expectation |
+| `--expected-platform-type` | unchecked | Expected `ODH_MODULE_OPERATOR_PLATFORM_TYPE` |
+| `--expected-monitoring-namespace` | unchecked | Expected `MONITORING_NAMESPACE` |
+| `--probe` | none | Repeatable: `controller-restart`, `platform-version`, `instance-recreate` |
+| `--probe-platform-version` | — | Alternate semantic version required by the platform-version probe |
+| `--allow-existing-instance-probes` | `false` | Explicitly permits safe probes against an existing instance; instance recreation still requires `--instance` |
+| `--diagnostics-dir` | none | Best-effort focused failure artifacts; Secrets are never read |
+| `--junit-output` | none | Optional JUnit XML report path |
+| `--output` | `text` | `text` or `json` |
+| `--timeout` | `5m` | Overall test and probe budget |
+
+The `deployment-fidelity` case requires a fully rolled-out controller
+Deployment and the platform ConfigMap, their controller owner references
+matching the `PlatformModuleDefinition` identity, the applications namespace
+injection, optional monitoring/platform expectations, exact
+controller/init/nonempty related-image values, and the normalized platform
+version. The `baseline` case then checks the neutral shared platform contract.
+
+The platform-version probe changes only the platform ConfigMap and waits for
+the module's reported platform release to follow it, then restores the original
+value and waits again. It never restarts or otherwise triggers the module; a
+controller that does not watch and consume the change fails the probe.
+Controller restart deletes one selected controller Pod. Instance recreation is
+available only for a test-owned fixture. All probes are opt-in.
 
 ## Exit codes
 

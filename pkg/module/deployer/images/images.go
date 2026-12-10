@@ -18,14 +18,18 @@ limitations under the License.
 package images
 
 import (
+	"fmt"
 	"maps"
 	"os"
 	"regexp"
+	"sort"
+	"strings"
 
 	"github.com/lburgazzoli/odh-platform-tools/pkg/module/api"
 	toolApi "github.com/lburgazzoli/odh-platform-tools/pkg/module/api/v1alpha1"
 	moduleerrors "github.com/lburgazzoli/odh-platform-tools/pkg/module/errors"
 	"github.com/lburgazzoli/odh-platform-tools/pkg/util/config"
+	"sigs.k8s.io/yaml"
 )
 
 // Load resolves requested names case-sensitively. Environment values override the
@@ -50,6 +54,52 @@ func load(path string, keys []string, defaults map[string]string) (map[string]st
 	}
 
 	return resolveSources(fileValues, keys), nil
+}
+
+// ValidateNudgeCoverage verifies that every human-maintained related-image
+// name has a nonempty value in the automatically maintained nudge map. Extra
+// nudge entries are allowed because a release nudge file can cover multiple
+// modules.
+func ValidateNudgeCoverage(nudgePath, relatedImagesPath string) error {
+	nudgeData, err := os.ReadFile(nudgePath)
+	if err != nil {
+		return imageFileFailure(nudgePath, err)
+	}
+	var nudge map[string]string
+	if err := yaml.Unmarshal(nudgeData, &nudge); err != nil {
+		return imageFileFailure(nudgePath, err)
+	}
+
+	var related api.RelatedImagesConfig
+	if err := config.LoadFromPath(relatedImagesPath, &related); err != nil {
+		return imageFileFailure(relatedImagesPath, err)
+	}
+
+	seen := make(map[string]struct{}, len(related.RelatedImages))
+	missing := make([]string, 0)
+	for _, entry := range related.RelatedImages {
+		name := strings.TrimSpace(entry.Name)
+		if name == "" {
+			return moduleerrors.New(moduleerrors.ErrImageSource,
+				"related images file "+relatedImagesPath+" contains an empty image name")
+		}
+		if _, found := seen[name]; found {
+			return moduleerrors.New(moduleerrors.ErrImageSource,
+				fmt.Sprintf("related images file %s contains duplicate image name %q", relatedImagesPath, name))
+		}
+		seen[name] = struct{}{}
+
+		if strings.TrimSpace(nudge[name]) == "" {
+			missing = append(missing, name)
+		}
+	}
+
+	if len(missing) == 0 {
+		return nil
+	}
+	sort.Strings(missing)
+	return moduleerrors.New(moduleerrors.ErrImageSource,
+		fmt.Sprintf("related images missing from nudge file %s: %s", nudgePath, strings.Join(missing, ", ")))
 }
 
 // Snapshot resolves related images and tokens in both controller image fields.

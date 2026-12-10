@@ -3,10 +3,11 @@
 A module is described by one `PlatformModuleDefinition`
 (`config.opendatahub.io/v1alpha1`, cluster-scoped) YAML file plus a local
 manifest source (Helm chart or Kustomize tree). The bundled packages
-install controllers for `HelmModule` and `KustomizeModule`. Each instance
-manifest sits beside the package and is applied separately after deploy,
-then `module validate <name>` checks the running module against the
-platform contract using the settings the deploy recorded, and
+install controllers for `HelmModule` and `KustomizeModule`. Each module
+repository can supply a known-good instance fixture: `module test --instance`
+creates and owns that fixture while running the compatibility suite. For an
+instance applied separately, `module validate <name>` checks the running module
+against the platform contract using the settings deploy recorded, and
 `module undeploy <name>` tears the installation down.
 [Run the bundled examples](mock.md)
 
@@ -146,10 +147,11 @@ the status-write permission.
 - `module lint` validates offline; `module deploy` renders, injects images
   and platform config, installs the controller package, and records the
   resolved deployment settings in the live definition's
-  `status.deployment`. After the instance is created separately,
-  `module validate <name>` checks the
-  running module read-only with automatic waiting, and
-  `module undeploy <name>` removes the installation.
+  `status.deployment`. `module test --instance` can create an exclusively
+  owned fixture, verify deployment fidelity and the strict status contract,
+  run opt-in probes, and remove only that fixture. After an instance is created
+  separately, `module validate <name>` checks it read-only with automatic
+  waiting, and `module undeploy <name>` removes the installation.
 
 ## Checks (lint)
 

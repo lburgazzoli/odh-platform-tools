@@ -10,6 +10,7 @@ import (
 	"github.com/spf13/cobra"
 
 	toolApi "github.com/lburgazzoli/odh-platform-tools/pkg/module/api/v1alpha1"
+	"github.com/lburgazzoli/odh-platform-tools/pkg/module/deployer/images"
 	moduleerrors "github.com/lburgazzoli/odh-platform-tools/pkg/module/errors"
 	"github.com/lburgazzoli/odh-platform-tools/pkg/module/linter"
 	"github.com/lburgazzoli/odh-platform-tools/pkg/module/linter/checks"
@@ -63,6 +64,7 @@ const (
 	FailureCancelled      = "cancelled"
 	FailureInvalidOptions = "invalid-options"
 	FailureSourceInput    = "source-input"
+	FailureImageSource    = "image-source"
 	FailureAcquisition    = "acquisition"
 	FailureDefinition     = "definition"
 	FailureRender         = "render"
@@ -81,6 +83,8 @@ func classify(err error) (string, int) {
 		return FailureInvalidOptions, ExitUsage
 	case errors.Is(err, moduleerrors.ErrInvalidSourceInput):
 		return FailureSourceInput, ExitUsage
+	case errors.Is(err, moduleerrors.ErrImageSource):
+		return FailureImageSource, ExitUsage
 	case errors.Is(err, moduleerrors.ErrSourceAcquisition):
 		return FailureAcquisition, ExitFailure
 	case errors.Is(err, moduleerrors.ErrInvalidDefinition):
@@ -93,9 +97,11 @@ func classify(err error) (string, int) {
 // lintOptions holds the parsed `module lint` flag values of one
 // execution.
 type lintOptions struct {
-	config  string
-	format  outputFormat
-	timeout time.Duration
+	config            string
+	nudgeFile         string
+	relatedImagesFile string
+	format            outputFormat
+	timeout           time.Duration
 }
 
 // NewLintCommand binds flags to the supplied actions and formats their result.
@@ -120,6 +126,10 @@ func NewLintCommand(run Run) *cobra.Command {
 	flags := command.Flags()
 	flags.StringVar(&options.config, "config", "",
 		"local module definition file (required)")
+	flags.StringVar(&options.nudgeFile, "nudge-file", "",
+		"automatically maintained nudge YAML; checked with --related-images-file when both are provided")
+	flags.StringVar(&options.relatedImagesFile, "related-images-file", "",
+		"human-maintained related-images YAML; checked with --nudge-file when both are provided")
 	flags.Var(&options.format, "output",
 		"report format: text or json (default text)")
 	flags.DurationVar(&options.timeout, "timeout", DefaultTimeout,
@@ -143,10 +153,22 @@ func (o lintOptions) execute(command *cobra.Command, run Run) error {
 	identity := source.SafeDisplay(o.config)
 	var result linter.Result
 	var err error
-	if source.IsURI(o.config) {
-		err = moduleerrors.New(moduleerrors.ErrInvalidLintOptions, "--config requires a local definition file")
-	} else {
-		result, err = run(command.Context(), linter.Options{DefinitionFile: o.config, Timeout: o.timeout})
+	switch {
+	case o.nudgeFile != "" && o.relatedImagesFile != "":
+		err = images.ValidateNudgeCoverage(o.nudgeFile, o.relatedImagesFile)
+	case o.nudgeFile != "":
+		_, _ = fmt.Fprintf(command.ErrOrStderr(),
+			"module lint %s: related-image checking skipped: --related-images-file was not provided\n", identity)
+	case o.relatedImagesFile != "":
+		_, _ = fmt.Fprintf(command.ErrOrStderr(),
+			"module lint %s: related-image checking skipped: --nudge-file was not provided\n", identity)
+	}
+	if err == nil {
+		if source.IsURI(o.config) {
+			err = moduleerrors.New(moduleerrors.ErrInvalidLintOptions, "--config requires a local definition file")
+		} else {
+			result, err = run(command.Context(), linter.Options{DefinitionFile: o.config, Timeout: o.timeout})
+		}
 	}
 
 	category, code := classify(err)

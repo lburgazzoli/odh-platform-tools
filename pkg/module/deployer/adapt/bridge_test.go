@@ -56,4 +56,7 @@ func TestControllerBridgeMatchesOperatorOwnership(t *testing.T) {
 	g.Expect(bridge.IsExcludedFromDynamicOwnership(namespace)).To(BeTrue())
 	g.Expect(bridge.IsExcludedFromDynamicOwnership(crd)).To(BeTrue())
 	g.Expect(bridge.IsExcludedFromDynamicOwnership(deployment)).To(BeFalse())
+	g.Expect(bridge.IsUnownableGVK(namespace)).To(BeTrue())
+	g.Expect(bridge.IsUnownableGVK(crd)).To(BeTrue())
+	g.Expect(bridge.IsUnownableGVK(deployment)).To(BeFalse())
 }

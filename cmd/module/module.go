@@ -1,4 +1,4 @@
-// Package module wires the lint, deploy, generate, mock, validate, and undeploy subcommands to their actions.
+// Package module wires the lint, deploy, generate, mock, test, validate, and undeploy subcommands to their actions.
 package module
 
 import (
@@ -11,17 +11,19 @@ import (
 	"github.com/lburgazzoli/odh-platform-tools/cmd/module/generate"
 	"github.com/lburgazzoli/odh-platform-tools/cmd/module/lint"
 	"github.com/lburgazzoli/odh-platform-tools/cmd/module/mock"
+	testcli "github.com/lburgazzoli/odh-platform-tools/cmd/module/test"
 	"github.com/lburgazzoli/odh-platform-tools/cmd/module/undeploy"
 	"github.com/lburgazzoli/odh-platform-tools/cmd/module/validate"
 )
 
-// NewModuleCommand wires the standard Kubernetes getter to deploy, mock, validate, and undeploy.
+// NewModuleCommand wires the standard Kubernetes getter to deploy, mock, test, validate, and undeploy.
 func NewModuleCommand(
 	lintRun lint.Run,
 	deployRun deploy.Run,
 	mockRun mock.Run,
 	generateRun generate.Run,
 	validateRun validate.Run,
+	testRun testcli.Run,
 	undeployRun undeploy.Run,
 	getter genericclioptions.RESTClientGetter,
 ) *cobra.Command {
@@ -33,8 +35,9 @@ func NewModuleCommand(
 			"Generate infers a module definition from local Helm or Kustomize " +
 			"manifests. Mock runs a status-only controller for a compatible " +
 			"module resource. Validate checks a running module against the " +
-			"platform contract, read-only. Undeploy tears down one module " +
-			"installation.",
+			"platform contract, read-only. Test runs the generic module TCK " +
+			"with optional owned-instance lifecycle probes. Undeploy tears down " +
+			"one module installation.",
 		Args: cobra.NoArgs,
 		RunE: func(command *cobra.Command, _ []string) error {
 			return command.Help()
@@ -45,20 +48,23 @@ func NewModuleCommand(
 
 	deployCommand := deploy.NewDeployCommand(deployRun, getter)
 	mockCommand := mock.NewMockCommand(mockRun, getter)
+	testCommand := testcli.NewTestCommand(testRun, getter)
 
-	// Namespace is a deploy/mock placement input. The flag object
+	// Namespace is a deploy/mock/test placement input. The flag object
 	// binds to the shared getter's own standard value, so the explicit
 	// override, kubeconfig context, and default precedence is
 	// unchanged; validate and undeploy never see the flag.
 	if namespace := standardNamespaceFlag(getter); namespace != nil {
 		deployCommand.Flags().AddFlag(namespace)
 		mockCommand.Flags().AddFlag(namespace)
+		testCommand.Flags().AddFlag(namespace)
 	}
 
 	group.AddCommand(lint.NewLintCommand(lintRun))
 	group.AddCommand(deployCommand)
 	group.AddCommand(generate.NewGenerateCommand(generateRun))
 	group.AddCommand(mockCommand)
+	group.AddCommand(testCommand)
 	group.AddCommand(validate.NewValidateCommand(validateRun, getter))
 	group.AddCommand(undeploy.NewUndeployCommand(undeployRun, getter))
 

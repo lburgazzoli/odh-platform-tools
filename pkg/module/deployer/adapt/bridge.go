@@ -20,6 +20,7 @@ import (
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/client-go/discovery"
 	"k8s.io/client-go/dynamic"
+	"k8s.io/client-go/metadata"
 	crclient "sigs.k8s.io/controller-runtime/pkg/client"
 
 	fwgvk "github.com/opendatahub-io/odh-platform-utilities/framework/cluster/gvk"
@@ -71,6 +72,11 @@ func (b *ControllerBridge) GetDynamicClient() dynamic.Interface {
 	return nil
 }
 
+// GetMetadataClient returns nil; the deploy action does not use metadata reads.
+func (b *ControllerBridge) GetMetadataClient() metadata.Interface {
+	return nil
+}
+
 // IsDynamicOwnershipEnabled enables owner references on ordinary resources.
 func (b *ControllerBridge) IsDynamicOwnershipEnabled() bool {
 	return true
@@ -79,4 +85,10 @@ func (b *ControllerBridge) IsDynamicOwnershipEnabled() bool {
 // IsExcludedFromDynamicOwnership excludes Namespaces and CRDs.
 func (b *ControllerBridge) IsExcludedFromDynamicOwnership(gvk schema.GroupVersionKind) bool {
 	return gvk == fwgvk.Namespace || gvk == fwgvk.CustomResourceDefinition
+}
+
+// IsUnownableGVK prevents controller owner references on cluster-scoped
+// resources that must survive deletion of the owning module.
+func (b *ControllerBridge) IsUnownableGVK(gvk schema.GroupVersionKind) bool {
+	return b.IsExcludedFromDynamicOwnership(gvk)
 }

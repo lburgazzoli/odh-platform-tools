@@ -100,7 +100,7 @@ func execute(
 ) (string, error) {
 	t.Helper()
 
-	group := NewModuleCommand(lintRun, deployRun, nil, generateRun, validateRun, nil, getter)
+	group := NewModuleCommand(lintRun, deployRun, nil, generateRun, validateRun, nil, nil, getter)
 
 	var stdout, stderr bytes.Buffer
 	group.SetOut(&stdout)
@@ -128,6 +128,7 @@ func TestModuleCommandShowsHelp(t *testing.T) {
 	g.Expect(stdout).To(ContainSubstring("deploy"))
 	g.Expect(stdout).To(ContainSubstring("generate"))
 	g.Expect(stdout).To(ContainSubstring("mock"))
+	g.Expect(stdout).To(ContainSubstring("test"))
 	g.Expect(lintRecorder.calls).To(Equal(0))
 	g.Expect(runRecorder.calls).To(Equal(0))
 }
