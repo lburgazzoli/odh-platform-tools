@@ -131,6 +131,7 @@ type deployOptions struct {
 	platformVersion     string
 	nudgeFile           string
 	relatedImagesFile   string
+	dependenciesFile    string
 	monitoringNamespace string
 	platformType        string
 	fieldManager        string
@@ -169,13 +170,15 @@ func NewDeployCommand(action Run, getter genericclioptions.RESTClientGetter) *co
 	flags.StringVar(&options.instance, "instance", "",
 		"local module instance file; with --config-dir defaults to instance.yaml when present")
 	flags.StringVar(&options.configDir, "config-dir", "",
-		"directory containing conventional module.yaml, instance.yaml, and related-images.yaml files; root release-nudge.yaml is discovered when present")
+		"directory containing conventional module.yaml, instance.yaml, related-images.yaml, and dependencies.yaml files; root release-nudge.yaml is discovered when present")
 	flags.StringVar(&options.platformVersion, "platform-version", "",
 		"platform version override (required when absent from the definition)")
 	flags.StringVar(&options.nudgeFile, "nudge-file", "",
 		"raw nudge YAML; resolves names from --related-images-file before injection")
 	flags.StringVar(&options.relatedImagesFile, "related-images-file", "",
 		"YAML file of related image names or values; defaults to definition names with --nudge-file")
+	flags.StringVar(&options.dependenciesFile, "dependencies-file", "",
+		"YAML file of prerequisite resources to apply before the module package")
 	flags.StringVar(&options.monitoringNamespace, "monitoring-namespace", "",
 		"monitoring namespace injected as MONITORING_NAMESPACE")
 	flags.StringVar(&options.platformType, "platform-type", "",
@@ -209,11 +212,12 @@ func (o deployOptions) execute(
 		if o.config == "" {
 			o.config = o.module
 		}
-		paths := configdir.Resolve(o.configDir, o.config, o.instance, o.relatedImagesFile, o.nudgeFile)
+		paths := configdir.Resolve(o.configDir, o.config, o.instance, o.relatedImagesFile, o.nudgeFile, o.dependenciesFile)
 		o.config = paths.DefinitionFile
 		o.instance = paths.InstanceFile
 		o.relatedImagesFile = paths.RelatedImagesFile
 		o.nudgeFile = paths.NudgeFile
+		o.dependenciesFile = paths.DependenciesFile
 	}
 
 	identity := o.config
@@ -287,6 +291,7 @@ func (o deployOptions) deployerOptions() deployer.Options {
 		InstanceFile:        o.instance,
 		NudgeFile:           o.nudgeFile,
 		RelatedImagesFile:   o.relatedImagesFile,
+		DependenciesFile:    o.dependenciesFile,
 		MonitoringNamespace: o.monitoringNamespace,
 		PlatformType:        o.platformType,
 		PlatformVersion:     o.platformVersion,

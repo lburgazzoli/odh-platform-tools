@@ -25,6 +25,7 @@ import (
 	"github.com/go-logr/logr"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	meta "k8s.io/apimachinery/pkg/api/meta"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	logf "sigs.k8s.io/controller-runtime/pkg/log"
 
 	fwdeploy "github.com/opendatahub-io/odh-platform-utilities/framework/controller/actions/deploy"
@@ -73,10 +74,25 @@ func isRetriablePayloadError(err error) bool {
 	}
 }
 
-// applyResources retries the whole framework action without a deploy cache.
-// Namespaces and CRDs remain unowned; bundled CRDs keep the framework's field
-// manager. Successful writes survive later failures and are reapplied on retry.
+// applyResources applies the module package after any declared dependencies.
 func (r *Deployer) applyResources(ctx context.Context) error {
+	return r.applyPayload(ctx, r.resources)
+}
+
+// applyDependencies applies disposable prerequisite resources before the module
+// package. The same definition owner is used so undeploy can garbage-collect
+// resources that support the test installation.
+func (r *Deployer) applyDependencies(ctx context.Context) error {
+	if len(r.dependencies) == 0 {
+		return nil
+	}
+	return r.applyPayload(ctx, r.dependencies)
+}
+
+// applyPayload retries the whole framework action without a deploy cache.
+// Namespaces and CRDs remain unowned by the framework defaults; successful
+// writes survive later failures and are reapplied on retry.
+func (r *Deployer) applyPayload(ctx context.Context, resources []unstructured.Unstructured) error {
 	if err := ctx.Err(); err != nil {
 		return moduleerrors.New(
 			moduleerrors.ErrDeployPrepare,
@@ -118,6 +134,7 @@ func (r *Deployer) applyResources(ctx context.Context) error {
 			action := fwdeploy.NewAction(
 				fwdeploy.WithContinueOnError(),
 				fwdeploy.WithFieldOwner(r.options.FieldManager),
+				fwdeploy.WithApplyOrder(),
 			)
 
 			// Suppress framework logs that may contain raw server error text.
@@ -128,7 +145,7 @@ func (r *Deployer) applyResources(ctx context.Context) error {
 				Controller: bridge,
 				Instance:   r.owner,
 				Release:    r.release,
-				Resources:  r.resources,
+				Resources:  resources,
 			})
 		},
 		r.payloadRetryOptions,

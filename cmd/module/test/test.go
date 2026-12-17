@@ -87,6 +87,9 @@ type commandOptions struct {
 	config                      string
 	instance                    string
 	relatedImagesFile           string
+	nudgeFile                   string
+	operandPartOf               string
+	operandNamespace            string
 	timeout                     time.Duration
 	expectedPlatformVersion     string
 	expectedPlatformType        string
@@ -122,6 +125,12 @@ func NewTestCommand(action Run, getter genericclioptions.RESTClientGetter) *cobr
 	flags.StringVar(&options.instance, "instance", "", "optional single-object instance manifest; enables test-owned mode")
 	flags.StringVar(&options.relatedImagesFile, "related-images-file", "",
 		"YAML file of related image sources used for exact deployment-fidelity checks")
+	flags.StringVar(&options.nudgeFile, "nudge-file", "",
+		"raw release nudge YAML used to resolve related images")
+	flags.StringVar(&options.operandPartOf, "operand-part-of", "",
+		"optional platform.opendatahub.io/part-of label value for operand image checks")
+	flags.StringVar(&options.operandNamespace, "operand-namespace", "",
+		"optional namespace to scan for operand Deployments; empty scans all namespaces")
 	flags.DurationVar(&options.timeout, "timeout", DefaultTimeout, "overall TCK budget; positive")
 	flags.StringVar(&options.expectedPlatformVersion, "expected-platform-version", "",
 		"expected platform ConfigMap semantic version; compared in normalized form")
@@ -148,7 +157,7 @@ func (o commandOptions) execute(
 	action Run,
 	getter genericclioptions.RESTClientGetter,
 ) error {
-	paths := configdir.Resolve(o.configDir, o.config, o.instance, o.relatedImagesFile, "")
+	paths := configdir.Resolve(o.configDir, o.config, o.instance, o.relatedImagesFile, "", "")
 	o.config = paths.DefinitionFile
 	o.instance = paths.InstanceFile
 	o.relatedImagesFile = paths.RelatedImagesFile
@@ -161,6 +170,9 @@ func (o commandOptions) execute(
 		DefinitionFile:              o.config,
 		InstanceFile:                o.instance,
 		RelatedImagesFile:           o.relatedImagesFile,
+		NudgeFile:                   o.nudgeFile,
+		OperandPartOf:               o.operandPartOf,
+		OperandNamespace:            o.operandNamespace,
 		Timeout:                     o.timeout,
 		ExpectedPlatformVersion:     o.expectedPlatformVersion,
 		ExpectedPlatformType:        o.expectedPlatformType,

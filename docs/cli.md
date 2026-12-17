@@ -161,6 +161,7 @@ odh-platform-tools module deploy \
   [--instance <instance.yaml>] \
   [--nudge-file <release-nudge.yaml> \
    --related-images-file <related-images.yaml>] \
+  [--dependencies-file <dependencies.yaml>] \
   [--wait]
 ```
 
@@ -173,6 +174,7 @@ odh-platform-tools module deploy \
 | `--platform-version` | `spec.deploy.platformVersion` | Platform version override. Required when absent from the definition. |
 | `--nudge-file` | — | Raw nudge YAML; resolves each name from `--related-images-file` before injection |
 | `--related-images-file` | — | YAML file of related-image names or values; with `--nudge-file`, omitted names come from the definition |
+| `--dependencies-file` | `dependencies.yaml` from `--config-dir` | Multi-document Kubernetes YAML of prerequisite resources applied before the module package |
 | `--monitoring-namespace` | — | Injected as `MONITORING_NAMESPACE` |
 | `--platform-type` | `OpenDataHub` | Injected as `ODH_MODULE_OPERATOR_PLATFORM_TYPE` |
 | `--field-manager` | `platform.opendatahub.io` | SSA field manager (≤63 chars, label value) |
@@ -183,6 +185,16 @@ odh-platform-tools module deploy \
 
 The deploy namespace comes from `--namespace`, then `spec.deploy.namespace`,
 then the selected kubeconfig context, which falls back to `default`.
+
+Dependencies are applied in a dedicated prerequisite stage before the module
+workload resources. When `--wait` is enabled, Deployment resources declared by
+the dependency file are included in the rollout wait. They must be concrete
+Kubernetes objects with a name, without status, and may not contain a
+`PlatformModuleDefinition` or the module instance. Ordinary dependency
+resources receive the module definition ownership relationship; framework
+retention rules still apply to cluster-scoped CRDs and Namespaces, which may
+need explicit disposable-cluster cleanup. Treat the file as module-owned test
+fixture input, not as a reference to pre-existing shared resources.
 
 When the definition supplies a platform version, `--config` or `--module` alone
 is sufficient for controller-only deployment. If `--instance` is supplied, or
@@ -573,6 +585,9 @@ odh-platform-tools module test \
   [--config <definition.yaml> | --config-dir <directory>] \
   --instance <instance.yaml> \
   --related-images-file <related-images.yaml> \
+  --nudge-file <release-nudge.yaml> \
+  --operand-part-of <module-label-value> \
+  [--operand-namespace <namespace>] \
   --expected-platform-version <semver> \
   --expected-platform-type OpenDataHub \
   --namespace <applications-namespace> \
@@ -585,6 +600,9 @@ odh-platform-tools module test \
 | `--config-dir` | — | Directory for conventional `module.yaml`, `instance.yaml`, and `related-images.yaml` files |
 | `--instance` | existing-instance mode | Exactly one cluster-scoped fixture matching the definition GVK and name; enables test-owned mode |
 | `--related-images-file` | saved definition and environment | Optional current related-image overrides used for exact deployment-fidelity checks |
+| `--nudge-file` | none | Raw release-nudge YAML used to resolve declared related-image values; enables digest-based operand checks |
+| `--operand-part-of` | none | Enables operand image checks for non-controller Deployments labeled `platform.opendatahub.io/part-of=<value>` |
+| `--operand-namespace` | all namespaces | Restricts operand Deployment discovery to one namespace; empty scans all namespaces |
 | `--expected-platform-version` | current ConfigMap value | Expected normalized `data.platformVersion`; when omitted, the current platform ConfigMap value supplies the shared runner expectation |
 | `--expected-platform-type` | unchecked | Expected `ODH_MODULE_OPERATOR_PLATFORM_TYPE` |
 | `--expected-monitoring-namespace` | unchecked | Expected `MONITORING_NAMESPACE` |
@@ -601,7 +619,7 @@ Deployment and the platform ConfigMap, their controller owner references
 matching the `PlatformModuleDefinition` identity, the applications namespace
 injection, optional monitoring/platform expectations, exact
 controller/init/nonempty related-image values, and the normalized platform
-version. The `baseline` case then checks the neutral shared platform contract.
+version. When `--operand-part-of` is set, the same case also lists non-controller Deployments with the matching `platform.opendatahub.io/part-of` label and requires every workload container image to use a sha256 digest present in the resolved `--nudge-file` values. The `baseline` case then checks the neutral shared platform contract.
 
 The platform-version probe changes only the platform ConfigMap and waits for
 the module's reported platform release to follow it, then restores the original

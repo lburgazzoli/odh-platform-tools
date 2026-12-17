@@ -57,6 +57,9 @@ type Options struct {
 	DefinitionFile              string
 	InstanceFile                string
 	RelatedImagesFile           string
+	NudgeFile                   string
+	OperandPartOf               string
+	OperandNamespace            string
 	Namespace                   string
 	Timeout                     time.Duration
 	ExpectedPlatformVersion     string

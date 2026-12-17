@@ -31,6 +31,8 @@ const (
 	RelatedImagesFile = "related-images.yaml"
 	// NudgeFile is the conventional release nudge filename.
 	NudgeFile = "release-nudge.yaml"
+	// DependenciesFile is the conventional prerequisite resource filename.
+	DependenciesFile = "dependencies.yaml"
 )
 
 // Paths contains the resolved module configuration paths. Explicit paths take
@@ -41,17 +43,19 @@ type Paths struct {
 	InstanceFile      string
 	RelatedImagesFile string
 	NudgeFile         string
+	DependenciesFile  string
 }
 
 // Resolve fills omitted paths from Dir. DefinitionFile is always resolved when
 // Dir is set; the other files are resolved only when their conventional file
 // exists. This preserves existing commands' optional-file behavior.
-func Resolve(dir, definitionFile, instanceFile, relatedImagesFile, nudgeFile string) Paths {
+func Resolve(dir, definitionFile, instanceFile, relatedImagesFile, nudgeFile, dependenciesFile string) Paths {
 	return Paths{
 		DefinitionFile:    resolveRequired(dir, definitionFile, DefinitionFile),
 		InstanceFile:      resolveOptional(dir, instanceFile, InstanceFile),
 		RelatedImagesFile: resolveOptional(dir, relatedImagesFile, RelatedImagesFile),
 		NudgeFile:         resolveNudge(dir, nudgeFile),
+		DependenciesFile:  resolveOptional(dir, dependenciesFile, DependenciesFile),
 	}
 }
 

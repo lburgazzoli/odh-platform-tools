@@ -62,20 +62,28 @@ func (r *Deployer) selectWaitTargets() []types.NamespacedName {
 	var targets []types.NamespacedName
 	seen := sets.New[types.NamespacedName]()
 
-	for i := range r.resources {
-		resource := &r.resources[i]
-
-		if !r.definition.IsControllerDeployment(resource.GroupVersionKind(), resource.GetName()) {
-			continue
+	add := func(resource *unstructured.Unstructured) {
+		if resource.GroupVersionKind() != gvk.Deployment {
+			return
 		}
-
 		target := types.NamespacedName{Namespace: resource.GetNamespace(), Name: resource.GetName()}
 		if seen.Has(target) {
-			continue
+			return
 		}
-
 		seen.Insert(target)
 		targets = append(targets, target)
+	}
+
+	// Dependencies may include controller Deployments that must be ready before
+	// the module package is considered ready (for example a Gateway API fixture).
+	for i := range r.dependencies {
+		add(&r.dependencies[i])
+	}
+	for i := range r.resources {
+		resource := &r.resources[i]
+		if r.definition.IsControllerDeployment(resource.GroupVersionKind(), resource.GetName()) {
+			add(resource)
+		}
 	}
 
 	return targets

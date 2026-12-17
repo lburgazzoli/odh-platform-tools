@@ -49,7 +49,8 @@ type Deployer struct {
 	images     map[string]string
 	release    api.Release
 
-	resources []unstructured.Unstructured
+	resources    []unstructured.Unstructured
+	dependencies []unstructured.Unstructured
 
 	owner   *toolApi.PlatformModuleDefinition
 	applied bool
@@ -139,6 +140,13 @@ func (r *Deployer) load(ctx context.Context) error {
 		}
 	}
 	r.images = snapshot
+	if r.options.DependenciesFile != "" {
+		dependencies, err := loadDependencies(r.options.DependenciesFile, definition)
+		if err != nil {
+			return err
+		}
+		r.dependencies = dependencies
+	}
 
 	return nil
 }
@@ -177,7 +185,7 @@ func (r *Deployer) render(ctx context.Context) error {
 		return err
 	}
 
-	r.resources = resources
+	r.resources = append(r.dependencies, resources...)
 
 	return nil
 }
@@ -200,6 +208,9 @@ func (r *Deployer) deploy(ctx context.Context) error {
 	r.owner = owner
 
 	if err := r.writeDeploymentRecord(ctx, nil); err != nil {
+		return err
+	}
+	if err := r.applyDependencies(ctx); err != nil {
 		return err
 	}
 	if err := r.applyResources(ctx); err != nil {

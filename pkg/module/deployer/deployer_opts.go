@@ -58,6 +58,10 @@ type Options struct {
 	// each name in RelatedImagesFile is resolved from this map before injection.
 	NudgeFile string
 
+	// DependenciesFile selects prerequisite Kubernetes resources to apply before
+	// the module package. The resources become owned by the module definition.
+	DependenciesFile string
+
 	// Namespace overrides the definition and context namespaces.
 	Namespace string
 

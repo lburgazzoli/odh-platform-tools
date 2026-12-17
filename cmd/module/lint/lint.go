@@ -143,7 +143,7 @@ func NewLintCommand(run Run) *cobra.Command {
 }
 
 func (o lintOptions) execute(command *cobra.Command, run Run) error {
-	resolved := configdir.Resolve(o.configDir, o.config, "", o.relatedImagesFile, o.nudgeFile)
+	resolved := configdir.Resolve(o.configDir, o.config, "", o.relatedImagesFile, o.nudgeFile, "")
 	o.config = resolved.DefinitionFile
 	o.relatedImagesFile = resolved.RelatedImagesFile
 	o.nudgeFile = resolved.NudgeFile

@@ -94,7 +94,12 @@ func Action(ctx context.Context, getter genericclioptions.RESTClientGetter, opti
 		}
 	}
 
-	resolvedImages, err := images.Snapshot(options.RelatedImagesFile, definition)
+	var resolvedImages map[string]string
+	if options.NudgeFile != "" {
+		resolvedImages, err = images.SnapshotWithNudge(options.RelatedImagesFile, options.NudgeFile, definition)
+	} else {
+		resolvedImages, err = images.Snapshot(options.RelatedImagesFile, definition)
+	}
 	if err != nil {
 		return result, err
 	}
@@ -145,6 +150,16 @@ func Action(ctx context.Context, getter genericclioptions.RESTClientGetter, opti
 		AllowExistingInstanceProbes: options.AllowExistingInstanceProbes,
 		DiagnosticsDirectory:        options.DiagnosticsDirectory,
 	})
+
+	if options.OperandPartOf != "" {
+		checks, operandErr := checkOperandImageDigests(ctx, kubeClient, namespace,
+			options.OperandNamespace, options.OperandPartOf, definition.ControllerDeploymentName(), definition.Spec.RelatedImages, resolvedImages)
+		appendOperandChecks(&tested, checks)
+		if operandErr != nil && err == nil {
+			err = operandErr
+		}
+	}
+
 	if err != nil {
 		return tested, wrapRunnerError("run the module TCK", err)
 	}
